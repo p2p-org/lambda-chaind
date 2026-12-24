@@ -11,7 +11,7 @@ services:
     command: --base-dir /app
     environment:
       &environment
-      CHAIND_CHAINDB_URL: postgres://chaind:chaind@db:5432
+      CHAIND_CHAINDB_URL: "postgres://${CHAIND_DB_USER:-chaind}:${CHAIND_DB_PASSWORD:?set it to the password for the database}@db:5432"
       CHAIND_ETH2CLIENT_ADDRESS: ${CHAIND_ETH2CLIENT_ADDRESS:-http://localhost:5051/}
 
   db:
@@ -22,9 +22,10 @@ services:
     ports:
       - "127.0.0.1:5434:5432"
     environment:
-      POSTGRES_USER: chaind
-      POSTGRES_PASSWORD: chaind
-      POSTGRES_DB: chaind
+      POSTGRES_USER: ${CHAIND_DB_USER:-chaind}
+      POSTGRES_PASSWORD: "${CHAIND_DB_PASSWORD:?set it to the password for the database}"
+      # chaind connects to the database named after the user.
+      POSTGRES_DB: ${CHAIND_DB_USER:-chaind}
     volumes:
       - db_data:/var/lib/postgresql/data
 

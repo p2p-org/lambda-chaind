@@ -133,6 +133,9 @@ type BlocksProvider interface {
 type BlocksSetter interface {
 	// SetBlock sets a block.
 	SetBlock(ctx context.Context, block *Block) error
+
+	// RemoveExecutionPayload removes the execution payload of a block, with its withdrawals and blob sidecars.
+	RemoveExecutionPayload(ctx context.Context, root phase0.Root) error
 }
 
 // BlobSidecarsProvider defines functions to obtain blob sidecars.

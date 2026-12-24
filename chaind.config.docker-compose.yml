@@ -6,8 +6,8 @@ log-level: debug
 # present log output will be to stderr.
 # log-file: /var/log/chaind.log
 chaindb:
-  # url is the URL of the PostgreSQL database.
-  # url: postgres://chain:secret@localhost:5432
+  # url is the URL of the PostgreSQL database.  docker-compose.yml sets it.
+  # url: postgres://chain@localhost:5432
   max-connections: 16
 # eth2client contains configuration for the Ethereum 2 client.
 eth2client:

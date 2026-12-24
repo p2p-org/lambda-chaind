@@ -4,16 +4,35 @@ on:
     branches:
     - master
   pull_request:
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-22.04
+    services:
+      postgres:
+        image: postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-retries 10
     steps:
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           cache: false
-          go-version: '1.22'
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: n8maninger/action-golang-test@aa292dc81b16d34406a9551e629e0cdca00d9418 # v2
+          go-version: '1.26'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: n8maninger/action-golang-test@6d21a416337f76ddce0513e25949a5c456f02d38 # v2.3.0
         with:
           args: "-race;-timeout=30m"
-
+      # The other tests of this package need a database with chain data.
+      - name: Test the database schema and setters
+        env:
+          CHAINDB_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
+        run: >-
+          go test -count=1 -v ./services/chaindb/postgresql
+          -run '^(TestExecutionPayloadBid|TestRefetchKeepsCanonical|TestRemoveExecutionPayload|TestUpgradeFrom16)$'

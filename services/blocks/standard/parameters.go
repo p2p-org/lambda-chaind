@@ -25,16 +25,16 @@ import (
 )
 
 type parameters struct {
-	logLevel    zerolog.Level
-	monitor     metrics.Service
-	eth2Client  eth2client.Service
-	chainDB     chaindb.Service
-	chainTime   chaintime.Service
-	startSlot   int64
-	refetch             bool
-	blobsSaving         bool
-	attestationsSaving  bool
-	activitySem         *semaphore.Weighted
+	logLevel           zerolog.Level
+	monitor            metrics.Service
+	eth2Client         eth2client.Service
+	chainDB            chaindb.Service
+	chainTime          chaintime.Service
+	startSlot          int64
+	refetch            bool
+	blobsSaving        bool
+	attestationsSaving bool
+	activitySem        *semaphore.Weighted
 }
 
 // Parameter is the interface for service parameters.

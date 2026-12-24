@@ -122,8 +122,11 @@ chaind --eth2client-address=http://localhost:5051/
 
 Or if you prefer using docker-compose:
 ```sh
+export CHAIND_DB_PASSWORD="$(openssl rand -hex 16)"
 CHAIND_ETH2CLIENT_ADDRESS=http://localhost:5051/ docker-compose up -d
 ```
+`CHAIND_DB_PASSWORD` is required, letters and digits only. Keep the value: an existing database needs the password it was created with. The user is `chaind` unless `CHAIND_DB_USER` is set.
+
 You can modify the configuration in chaind.config.docker-compose.yml file. The postgres server is exposed at 127.0.0.1:5432.
 
 ### Managing the database size
@@ -160,10 +163,10 @@ This will store 6 month's worth of balances, and 1 year's worth of epoch summari
 The minimal requirements for `chaind` are references to the database and beacon node, for example:
 
 ```sh
-chaind --chaindb.url=postgres://chain:secret@localhost:5432 --eth2client.address=localhost:5051
+PGPASSWORD=... chaind --chaindb.url=postgres://chain@localhost:5432 --eth2client.address=localhost:5051
 ```
 
-Here, `chaindb.url` is the URL of a local PostgreSQL database with password 'secret' and 'eth2client.address' is the address of a supported beacon client node (gRPC for Prysm, HTTP for Teku and Lighthouse).
+Here, `PGPASSWORD` is the password of the database user, `chaindb.url` is the URL of a local PostgreSQL database and 'eth2client.address' is the address of a supported beacon client node (gRPC for Prysm, HTTP for Teku and Lighthouse).
 
 `chaind` allows additional configuration for itself and its modules.  It takes configuration from the command line, environment variables or a configuration file, but for the purposes of explaining the configuration options the configuration file is used.  This should be in the home directory and called `.chaind.yml`.  Alternatively, the configuration file can be placed in a different directory and referenced by `--base-dir`, for example `--base-dir=/home/user/config/chaind`; in this case the file should be called `chaind.yml` (without the leading period).
 
@@ -176,8 +179,8 @@ log-level: info
 # present log output will be to stderr.
 log-file: /var/log/chaind.log
 chaindb:
-  # url is the URL of the PostgreSQL database.
-  url: postgres://chain:secret@localhost:5432
+  # url is the URL of the PostgreSQL database.  The password is taken from the PGPASSWORD environment variable.
+  url: postgres://chain@localhost:5432
   max-connections: 16
 # eth2client contains configuration for the Ethereum 2 client.
 eth2client:
