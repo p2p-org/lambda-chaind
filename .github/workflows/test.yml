@@ -26,9 +26,10 @@ jobs:
           cache: false
           go-version: '1.26'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: n8maninger/action-golang-test@6d21a416337f76ddce0513e25949a5c456f02d38 # v2.3.0
         with:
-          args: "-race;-timeout=30m"
+          persist-credentials: false
+      - name: Test
+        run: go test -race -timeout=30m ./...
       # Tests named TestScratch* make their own database; the others of this package need one with chain data.
       - name: Test the database schema and setters
         env:
