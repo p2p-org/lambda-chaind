@@ -228,6 +228,7 @@ func (s *Service) canonicalizeBlocks(ctx context.Context, root phase0.Root, limi
 		if err := s.removeOrphanedPayload(ctx, block, child); err != nil {
 			return errors.Wrap(err, "failed to remove orphaned execution payload")
 		}
+		s.reportMissingPayload(block, child)
 
 		if limit != 0 && block.Slot == limit {
 			break
@@ -274,6 +275,20 @@ func (s *Service) removeOrphanedPayload(ctx context.Context, block *chaindb.Bloc
 	s.log.Info().Uint64("slot", uint64(block.Slot)).Stringer("root", block.Root).Msg("Removed execution payload that is not on the canonical chain")
 
 	return nil
+}
+
+// reportMissingPayload logs an error if a canonical block has no execution payload although its canonical child
+// builds on it, as the withdrawals of the block are then missing.
+func (s *Service) reportMissingPayload(block *chaindb.Block, child *chaindb.Block) {
+	if child == nil ||
+		block.ExecutionPayload != nil ||
+		block.ExecutionPayloadBid == nil ||
+		child.ExecutionPayloadBid == nil ||
+		child.ExecutionPayloadBid.ParentBlockHash != block.ExecutionPayloadBid.BlockHash {
+		return
+	}
+
+	s.log.Error().Uint64("slot", uint64(block.Slot)).Stringer("root", block.Root).Msg("Canonical block is missing its execution payload")
 }
 
 // updateIndeterminateBlocks marks all indeterminate blocks before the given slot as canonical

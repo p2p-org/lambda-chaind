@@ -332,3 +332,26 @@ func TestGloasBlobSidecarsNotServed(t *testing.T) {
 
 	require.NotNil(t, store.blocks[root].ExecutionPayload)
 }
+
+// TestBlobSidecarsBadRequest ensures that only a Gloas block may do without its sidecars when the node refuses them.
+func TestBlobSidecarsBadRequest(t *testing.T) {
+	ctx := context.Background()
+	s, _ := gloasService(&envelopeClient{})
+	s.blobsSaving = true
+
+	err := s.OnBlock(ctx, &spec.VersionedSignedBeaconBlock{
+		Version: spec.DataVersionDeneb,
+		Deneb: &deneb.SignedBeaconBlock{
+			Message: &deneb.BeaconBlock{
+				Slot: 100,
+				Body: &deneb.BeaconBlockBody{
+					ETH1Data:           &phase0.ETH1Data{BlockHash: make([]byte, 32)},
+					SyncAggregate:      &altair.SyncAggregate{SyncCommitteeBits: bitfield.NewBitvector512()},
+					ExecutionPayload:   &deneb.ExecutionPayload{BaseFeePerGas: uint256.NewInt(1)},
+					BlobKZGCommitments: []deneb.KZGCommitment{{0x01}},
+				},
+			},
+		},
+	})
+	require.ErrorContains(t, err, "failed to update blob sidecars")
+}

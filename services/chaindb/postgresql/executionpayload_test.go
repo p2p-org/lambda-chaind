@@ -24,7 +24,7 @@ import (
 	"github.com/wealdtech/chaind/services/chaindb"
 )
 
-func TestRemoveExecutionPayload(t *testing.T) {
+func TestScratchRemoveExecutionPayload(t *testing.T) {
 	ctx := context.Background()
 	s, conn := scratchDB(t)
 

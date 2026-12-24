@@ -655,7 +655,15 @@ func (s *Service) storeExecutionPayload(ctx context.Context, block *chaindb.Bloc
 	}
 
 	if len(block.BlobKZGCommitments) > 0 {
-		if err := s.updateBlobSidecarsForBlock(ctx, block.Root); err != nil {
+		err := s.updateBlobSidecarsForBlock(ctx, block.Root)
+		var apiErr *api.Error
+		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusBadRequest {
+			// Consensus nodes do not serve sidecars for Gloas blocks; warn but no error.
+			log.Warn().Stringer("block_root", block.Root).Msg("Blobs not served for block; these will not be available in the database")
+
+			return nil
+		}
+		if err != nil {
 			return errors.Wrap(err, "failed to update blob sidecars")
 		}
 	}
@@ -919,9 +927,8 @@ func (s *Service) updateBlobSidecarsForBlock(ctx context.Context,
 	})
 	if err != nil {
 		var apiErr *api.Error
-		if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusBadRequest) {
-			// Possible that this data has been removed from the consensus node, or that the node does not serve
-			// sidecars for the fork of the block, as is the case for Gloas; warn but no error.
+		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
+			// Possible that this data has been removed from the consensus node; warn but no error.
 			log.Warn().Stringer("block_root", blockRoot).Msg("Failed to obtain blobs for block; these will not be available in the database")
 
 			return nil
