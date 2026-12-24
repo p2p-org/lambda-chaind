@@ -15,7 +15,6 @@ package postgresql
 
 import (
 	"context"
-	"math/big"
 
 	"github.com/attestantio/go-eth2-client/spec/phase0"
 	"github.com/jackc/pgx/v5"
@@ -69,10 +68,10 @@ SET f_parent_block_hash = excluded.f_parent_block_hash
 		bid.ParentBlockHash[:],
 		bid.BlockHash[:],
 		bid.FeeRecipient[:],
-		bid.GasLimit,
-		decimal.NewFromBigInt(new(big.Int).SetUint64(bid.BuilderIndex), 0),
+		decimal.NewFromUint64(bid.GasLimit),
+		decimal.NewFromUint64(bid.BuilderIndex),
 		bid.Value,
-		bid.ExecutionPayment,
+		decimal.NewFromUint64(uint64(bid.ExecutionPayment)),
 	)
 
 	return err
@@ -135,15 +134,17 @@ WHERE f_block_root = ANY($1)`,
 		var parentBlockHash []byte
 		var blockHash []byte
 		var feeRecipient []byte
+		var gasLimit decimal.Decimal
 		var builderIndex decimal.Decimal
+		var executionPayment decimal.Decimal
 		err := rows.Scan(&blockRoot,
 			&parentBlockHash,
 			&blockHash,
 			&feeRecipient,
-			&bid.GasLimit,
+			&gasLimit,
 			&builderIndex,
 			&bid.Value,
-			&bid.ExecutionPayment,
+			&executionPayment,
 		)
 		if err != nil {
 			return nil, errors.Wrap(err, "failed to scan row")
@@ -151,7 +152,9 @@ WHERE f_block_root = ANY($1)`,
 		copy(bid.ParentBlockHash[:], parentBlockHash)
 		copy(bid.BlockHash[:], blockHash)
 		copy(bid.FeeRecipient[:], feeRecipient)
+		bid.GasLimit = gasLimit.BigInt().Uint64()
 		bid.BuilderIndex = builderIndex.BigInt().Uint64()
+		bid.ExecutionPayment = phase0.Gwei(executionPayment.BigInt().Uint64())
 
 		var key phase0.Root
 		copy(key[:], blockRoot)

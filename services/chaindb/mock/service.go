@@ -197,6 +197,11 @@ func (s *service) SetBlock(_ context.Context, _ *chaindb.Block) error {
 	return nil
 }
 
+// RemoveExecutionPayload removes the execution payload of a block, with its withdrawals and blob sidecars.
+func (s *service) RemoveExecutionPayload(_ context.Context, _ phase0.Root) error {
+	return nil
+}
+
 // Spec provides the spec information of the chain.
 func (s *service) Spec(ctx context.Context) (map[string]any, error) {
 	return s.ChainSpec(ctx)

@@ -15,12 +15,14 @@ package standard
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	"github.com/OffchainLabs/go-bitfield"
 	"github.com/attestantio/go-eth2-client/api"
 	"github.com/attestantio/go-eth2-client/spec"
 	"github.com/attestantio/go-eth2-client/spec/altair"
+	"github.com/attestantio/go-eth2-client/spec/deneb"
 	"github.com/attestantio/go-eth2-client/spec/gloas"
 	"github.com/attestantio/go-eth2-client/spec/phase0"
 	"github.com/holiman/uint256"
@@ -45,6 +47,12 @@ func (b *blockStore) SetBlock(_ context.Context, block *chaindb.Block) error {
 		stored.ExecutionPayload = existing.ExecutionPayload
 	}
 	b.blocks[block.Root] = &stored
+
+	return nil
+}
+
+func (b *blockStore) RemoveExecutionPayload(_ context.Context, root phase0.Root) error {
+	b.blocks[root].ExecutionPayload = nil
 
 	return nil
 }
@@ -102,6 +110,11 @@ func (c *envelopeClient) SignedExecutionPayloadEnvelope(_ context.Context,
 			},
 		},
 	}, nil
+}
+
+// BlobSidecars fails as consensus nodes do for a Gloas block.
+func (*envelopeClient) BlobSidecars(_ context.Context, _ *api.BlobSidecarsOpts) (*api.Response[[]*deneb.BlobSidecar], error) {
+	return nil, &api.Error{StatusCode: http.StatusBadRequest}
 }
 
 func gloasBlock(slot phase0.Slot, parentRoot phase0.Root, blockHash byte, parentBlockHash byte) *spec.VersionedSignedBeaconBlock {
@@ -208,4 +221,114 @@ func TestGloasExecutionPayloadStored(t *testing.T) {
 			require.Equal(t, []string{root.String()}, client.requested)
 		})
 	}
+}
+
+// TestGloasExecutionPayloadOfFork ensures that the canonical child decides if the payload of a
+// block is on the chain, whatever its other children say.
+func TestGloasExecutionPayloadOfFork(t *testing.T) {
+	const (
+		blockHash  = 0x01
+		orphan     = "orphan"
+		canonical  = "canonical"
+		undecided  = "undecided"
+		fullChild  = blockHash
+		emptyChild = 0x09
+	)
+	type child struct {
+		status string
+		parent byte
+	}
+	tests := []struct {
+		name string
+		// before are the children stored before the block, after the one stored after it.
+		before []child
+		after  *child
+		stored bool
+	}{
+		{
+			name:   "OrphanedFullChildThenBlock",
+			before: []child{{status: orphan, parent: fullChild}},
+		},
+		{
+			name:   "CanonicalEmptyAndUndecidedFullChildThenBlock",
+			before: []child{{status: canonical, parent: emptyChild}, {status: undecided, parent: fullChild}},
+		},
+		{
+			name:   "CanonicalFullAndOrphanedEmptyChildThenBlock",
+			before: []child{{status: canonical, parent: fullChild}, {status: orphan, parent: emptyChild}},
+			stored: true,
+		},
+		{
+			name:   "CanonicalEmptyChildAndBlockThenLateFullChild",
+			before: []child{{status: canonical, parent: emptyChild}},
+			after:  &child{parent: fullChild},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			client := &envelopeClient{}
+			s, store := gloasService(client)
+
+			block := gloasBlock(100, phase0.Root{0xff}, blockHash, 0x00)
+			root, err := block.Root()
+			require.NoError(t, err)
+
+			for i, c := range test.before {
+				signed := gloasBlock(phase0.Slot(101+i), root, 0x02, c.parent)
+				childRoot, err := signed.Root()
+				require.NoError(t, err)
+				require.NoError(t, s.OnBlock(ctx, signed))
+				if c.status != undecided {
+					isCanonical := c.status == canonical
+					store.blocks[childRoot].Canonical = &isCanonical
+				}
+			}
+			require.NoError(t, s.OnBlock(ctx, block))
+			if test.after != nil {
+				require.NoError(t, s.OnBlock(ctx, gloasBlock(110, root, 0x03, test.after.parent)))
+			}
+
+			if test.stored {
+				require.NotNil(t, store.blocks[root].ExecutionPayload)
+			} else {
+				require.Nil(t, store.blocks[root].ExecutionPayload)
+				require.Empty(t, client.requested)
+			}
+		})
+	}
+}
+
+// TestGloasExecutionPayloadNotFetchedAgain ensures that a refetch of a block does not depend on its envelope.
+func TestGloasExecutionPayloadNotFetchedAgain(t *testing.T) {
+	ctx := context.Background()
+	client := &envelopeClient{}
+	s, store := gloasService(client)
+
+	block := gloasBlock(100, phase0.Root{0xff}, 0x01, 0x00)
+	root, err := block.Root()
+	require.NoError(t, err)
+	require.NoError(t, s.OnBlock(ctx, block))
+	require.NoError(t, s.OnBlock(ctx, gloasBlock(101, root, 0x02, 0x01)))
+	require.NoError(t, s.OnBlock(ctx, block))
+
+	require.NotNil(t, store.blocks[root].ExecutionPayload)
+	require.Len(t, client.requested, 1)
+}
+
+// TestGloasBlobSidecarsNotServed ensures that a payload is stored although the node has no sidecars for its blobs.
+func TestGloasBlobSidecarsNotServed(t *testing.T) {
+	ctx := context.Background()
+	s, store := gloasService(&envelopeClient{})
+	s.blobsSaving = true
+
+	block := gloasBlock(100, phase0.Root{0xff}, 0x01, 0x00)
+	block.Gloas.Message.Body.SignedExecutionPayloadBid.Message.BlobKZGCommitments = []deneb.KZGCommitment{{0x01}}
+	root, err := block.Root()
+	require.NoError(t, err)
+	require.NoError(t, s.OnBlock(ctx, block))
+	require.NoError(t, s.OnBlock(ctx, gloasBlock(101, root, 0x02, 0x01)))
+
+	require.NotNil(t, store.blocks[root].ExecutionPayload)
 }

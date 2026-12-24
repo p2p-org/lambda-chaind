@@ -16,32 +16,25 @@ package postgresql_test
 import (
 	"context"
 	"math"
-	"os"
 	"testing"
 
 	"github.com/attestantio/go-eth2-client/spec/phase0"
-	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 	"github.com/wealdtech/chaind/services/chaindb"
-	"github.com/wealdtech/chaind/services/chaindb/postgresql"
 )
 
 func TestExecutionPayloadBid(t *testing.T) {
 	ctx := context.Background()
-	s, err := postgresql.New(ctx,
-		postgresql.WithLogLevel(zerolog.Disabled),
-		postgresql.WithConnectionURL(os.Getenv("CHAINDB_URL")),
-	)
-	require.NoError(t, err)
+	s, _ := scratchDB(t)
 
 	bid := &chaindb.ExecutionPayloadBid{
 		ParentBlockHash:  [32]byte{0x01},
 		BlockHash:        [32]byte{0x02},
 		FeeRecipient:     [20]byte{0x03},
-		GasLimit:         60000000,
+		GasLimit:         math.MaxUint64, // The consensus rules do not limit it.
 		BuilderIndex:     math.MaxUint64, // Self-build.
 		Value:            5,
-		ExecutionPayment: 6,
+		ExecutionPayment: math.MaxUint64, // As above.
 	}
 	block := &chaindb.Block{
 		Slot:                1,

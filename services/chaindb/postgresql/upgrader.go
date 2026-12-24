@@ -1267,10 +1267,10 @@ CREATE TABLE t_block_execution_payload_bids(
  ,f_parent_block_hash BYTEA   NOT NULL
  ,f_block_hash        BYTEA   NOT NULL
  ,f_fee_recipient     BYTEA   NOT NULL
- ,f_gas_limit         BIGINT  NOT NULL
+ ,f_gas_limit         NUMERIC NOT NULL
  ,f_builder_index     NUMERIC NOT NULL
  ,f_value             BIGINT  NOT NULL
- ,f_execution_payment BIGINT  NOT NULL
+ ,f_execution_payment NUMERIC NOT NULL
 );
 CREATE INDEX i_block_execution_payload_bids_1 ON t_block_execution_payload_bids(f_fee_recipient);
 CREATE INDEX i_block_execution_payload_bids_2 ON t_block_execution_payload_bids(f_builder_index);
@@ -2142,10 +2142,10 @@ CREATE TABLE t_block_execution_payload_bids(
  ,f_parent_block_hash BYTEA   NOT NULL
  ,f_block_hash        BYTEA   NOT NULL
  ,f_fee_recipient     BYTEA   NOT NULL
- ,f_gas_limit         BIGINT  NOT NULL
+ ,f_gas_limit         NUMERIC NOT NULL
  ,f_builder_index     NUMERIC NOT NULL
  ,f_value             BIGINT  NOT NULL
- ,f_execution_payment BIGINT  NOT NULL
+ ,f_execution_payment NUMERIC NOT NULL
 );
 CREATE INDEX i_block_execution_payload_bids_1 ON t_block_execution_payload_bids(f_fee_recipient);
 CREATE INDEX i_block_execution_payload_bids_2 ON t_block_execution_payload_bids(f_builder_index);

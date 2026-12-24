@@ -28,6 +28,10 @@ import (
 )
 
 func TestUpdateAttestationHeadCorrect(t *testing.T) {
+	if os.Getenv("CHAINDB_URL") == "" || os.Getenv("ETH2CLIENT_ADDRESS") == "" {
+		t.Skip("needs a database and a consensus node")
+	}
+
 	ctx := context.Background()
 
 	chainDB, err := postgresqlchaindb.New(ctx,

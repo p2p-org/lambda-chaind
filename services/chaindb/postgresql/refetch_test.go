@@ -15,25 +15,18 @@ package postgresql_test
 
 import (
 	"context"
-	"os"
 	"testing"
 
 	"github.com/attestantio/go-eth2-client/spec/phase0"
-	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 	"github.com/wealdtech/chaind/services/chaindb"
-	"github.com/wealdtech/chaind/services/chaindb/postgresql"
 )
 
 // TestRefetchKeepsCanonical ensures that re-setting blocks and attestations without
 // canonical information, as a refetch does, keeps the existing canonical information.
 func TestRefetchKeepsCanonical(t *testing.T) {
 	ctx := context.Background()
-	s, err := postgresql.New(ctx,
-		postgresql.WithLogLevel(zerolog.Disabled),
-		postgresql.WithConnectionURL(os.Getenv("CHAINDB_URL")),
-	)
-	require.NoError(t, err)
+	s, _ := scratchDB(t)
 
 	ctx, cancel, err := s.BeginTx(ctx)
 	require.NoError(t, err)

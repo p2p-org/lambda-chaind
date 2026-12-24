@@ -8,6 +8,34 @@ The `f_canonical` field takes one of three values: _true_ if the block in which 
 
 The `f_target_correct` and `f_head_correct` fields will be _null_ if the `f_canonical` is _null_.
 
+From Gloas onwards `f_head_correct` covers the block root only.  An attestation also votes on whether the execution payload of the block was present, and a wrong vote earns no head reward, but that vote is not stored.  `f_head_correct` can therefore be _true_ for an attestation without a head reward.
+
+# t_blob_sidecars
+
+Consensus nodes do not serve blob sidecars for Gloas blocks, so this table has no rows for them.
+
+# t_block_consolidation_requests, t_block_deposit_requests and t_block_withdrawal_requests
+
+From Gloas onwards a block carries the execution requests of its parent's execution payload.  They are stored under the block that carries them, not under its parent.
+
+# t_block_execution_payload_bids
+
+This table contains the execution payload bid of each block from Gloas onwards.  The specific fields here are:
+ - f_block_root the root of the block with the bid
+ - f_parent_block_hash the hash of the execution payload that the bid builds on
+ - f_block_hash the hash of the execution payload that the bid promises
+ - f_fee_recipient the address that receives the payment
+ - f_gas_limit the gas limit of the promised execution payload
+ - f_builder_index the index of the builder, or 2^64-1 if the proposer built the execution payload itself
+ - f_value the payment to the proposer on the consensus layer, in Gwei
+ - f_execution_payment the payment to the proposer on the execution layer, in Gwei
+
+An execution payload may never be revealed.  A block has a row here and none in `t_block_execution_payloads` if that is the case, or if no child of the block has been stored yet.
+
+# t_block_execution_payloads
+
+From Gloas onwards the execution payload arrives after its block, so it is stored when a child of the block states that it is on the chain.  If the canonical child turns out to build on an earlier execution payload, the finalizer removes the row along with its withdrawals and blob sidecars.
+
 # t_block_summaries
 
 This is a summary table to help with aggregate statistics.  The specific fields here are:
@@ -15,6 +43,10 @@ This is a summary table to help with aggregate statistics.  The specific fields 
  - f_attestations_for_block the number of attestations for this block that were included in canonical blocks
  - f_duplicate_attestations_for_block the number of exact duplicate attestations for this block that were included in canonical blocks
  - f_votes_for_block the number of validators that attested to this block
+
+# t_block_withdrawals
+
+From Gloas onwards this table also contains payments from builders.  They have bit 40 set in `f_validator_index`, and the remaining bits are the index of the builder.  To obtain validator withdrawals only, select `f_validator_index < 1099511627776`.
 
 # t_blocks
 

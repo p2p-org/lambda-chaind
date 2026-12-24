@@ -217,10 +217,16 @@ func (s *Service) updateCanonicalBlocks(ctx context.Context, root phase0.Root) e
 func (s *Service) canonicalizeBlocks(ctx context.Context, root phase0.Root, limit phase0.Slot) error {
 	s.log.Trace().Str("root", fmt.Sprintf("%#x", root)).Uint64("limit", uint64(limit)).Msg("Canonicalizing blocks")
 
+	var child *chaindb.Block
 	for {
 		block, err := s.fetchBlock(ctx, root)
 		if err != nil {
 			return err
+		}
+
+		// The block at the limit is canonical already, but its canonical child was not known until now.
+		if err := s.removeOrphanedPayload(ctx, block, child); err != nil {
+			return errors.Wrap(err, "failed to remove orphaned execution payload")
 		}
 
 		if limit != 0 && block.Slot == limit {
@@ -244,7 +250,28 @@ func (s *Service) canonicalizeBlocks(ctx context.Context, root phase0.Root, limi
 
 		// Loop for parent.
 		root = block.ParentRoot
+		child = block
 	}
+
+	return nil
+}
+
+// removeOrphanedPayload removes the execution payload of a canonical block if its canonical child does not build
+// on it. Such a payload was stored for another child, and its withdrawals are in a later payload again.
+func (s *Service) removeOrphanedPayload(ctx context.Context, block *chaindb.Block, child *chaindb.Block) error {
+	if child == nil ||
+		block.ExecutionPayload == nil ||
+		block.ExecutionPayloadBid == nil ||
+		child.ExecutionPayloadBid == nil ||
+		child.ExecutionPayloadBid.ParentBlockHash == block.ExecutionPayloadBid.BlockHash {
+		return nil
+	}
+
+	if err := s.blocksSetter.RemoveExecutionPayload(ctx, block.Root); err != nil {
+		return err
+	}
+	block.ExecutionPayload = nil
+	s.log.Info().Uint64("slot", uint64(block.Slot)).Stringer("root", block.Root).Msg("Removed execution payload that is not on the canonical chain")
 
 	return nil
 }

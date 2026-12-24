@@ -566,6 +566,25 @@ func parentPayloadIsFull(parent *chaindb.Block, child *chaindb.Block) bool {
 	return child.ExecutionPayloadBid.ParentBlockHash == parent.ExecutionPayloadBid.BlockHash
 }
 
+// childrenConfirmPayload returns true if the block's payload is on the chain according to its children.
+// A canonical child decides. Without one any child not known to be orphaned does; if that turns out to
+// be wrong the finalizer removes the payload.
+func childrenConfirmPayload(block *chaindb.Block, children []*chaindb.Block) bool {
+	confirmed := false
+	for _, child := range children {
+		full := parentPayloadIsFull(block, child)
+		if child.Canonical == nil {
+			confirmed = confirmed || full
+			continue
+		}
+		if *child.Canonical {
+			return full
+		}
+	}
+
+	return confirmed
+}
+
 // updateParentExecutionPayload stores the execution payload and blob sidecars of the block's parent.
 // The payload and blobs for a Gloas block arrive in a separate envelope after the block, and
 // may never arrive; the child's bid states if the parent payload is canonical, so
@@ -583,6 +602,13 @@ func (s *Service) updateParentExecutionPayload(ctx context.Context, block *chain
 		// Already stored, pre-Gloas, or empty.
 		return nil
 	}
+	siblings, err := s.chainDB.(chaindb.BlocksProvider).BlocksByParentRoot(ctx, parent.Root)
+	if err != nil {
+		return errors.Wrap(err, "failed to obtain child blocks of parent")
+	}
+	if !childrenConfirmPayload(parent, siblings) {
+		return nil
+	}
 
 	return s.storeExecutionPayload(ctx, parent)
 }
@@ -594,22 +620,30 @@ func (s *Service) updateExecutionPayloadFromChildren(ctx context.Context, block 
 	if err != nil {
 		return errors.Wrap(err, "failed to obtain child blocks")
 	}
-	for _, child := range children {
-		if parentPayloadIsFull(block, child) {
-			return s.storeExecutionPayload(ctx, block)
-		}
+	if !childrenConfirmPayload(block, children) {
+		return nil
+	}
+	stored, err := s.chainDB.(chaindb.BlocksProvider).BlockByRoot(ctx, block.Root)
+	if err != nil {
+		return errors.Wrap(err, "failed to obtain stored block")
+	}
+	if stored.ExecutionPayload != nil {
+		// This is a refetch, and the payload of a block does not change.
+		return nil
 	}
 
-	return nil
+	return s.storeExecutionPayload(ctx, block)
 }
 
 // storeExecutionPayload fetches the block's execution payload envelope, and stores its payload and blob sidecars.
+// A missing envelope is an error, so that the slot is tried again: a child states that the payload is on the
+// chain, and without it the withdrawals of the block would be missing with no sign of it.
 func (s *Service) storeExecutionPayload(ctx context.Context, block *chaindb.Block) error {
 	response, err := s.eth2Client.(eth2client.ExecutionPayloadProvider).SignedExecutionPayloadEnvelope(ctx, &api.SignedExecutionPayloadEnvelopeOpts{
 		Block: block.Root.String(),
 	})
 	if err != nil {
-		return errors.Wrap(err, "failed to obtain execution payload envelope")
+		return errors.Wrapf(err, "failed to obtain execution payload envelope of block %#x at slot %d", block.Root, block.Slot)
 	}
 	if response.Data == nil || response.Data.Gloas == nil || response.Data.Gloas.Message == nil || response.Data.Gloas.Message.Payload == nil {
 		return errors.New("execution payload envelope missing payload")
@@ -885,8 +919,9 @@ func (s *Service) updateBlobSidecarsForBlock(ctx context.Context,
 	})
 	if err != nil {
 		var apiErr *api.Error
-		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
-			// Possible that this data has been removed from the consensus node; warn but no error.
+		if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusBadRequest) {
+			// Possible that this data has been removed from the consensus node, or that the node does not serve
+			// sidecars for the fork of the block, as is the case for Gloas; warn but no error.
 			log.Warn().Stringer("block_root", blockRoot).Msg("Failed to obtain blobs for block; these will not be available in the database")
 
 			return nil

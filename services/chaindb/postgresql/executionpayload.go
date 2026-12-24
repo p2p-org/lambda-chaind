@@ -119,6 +119,29 @@ SET f_block_number = excluded.f_block_number
 	return nil
 }
 
+// RemoveExecutionPayload removes the execution payload of a block, with its withdrawals and blob sidecars.
+func (s *Service) RemoveExecutionPayload(ctx context.Context, root phase0.Root) error {
+	ctx, span := otel.Tracer("wealdtech.chaind.services.chaindb.postgresql").Start(ctx, "RemoveExecutionPayload")
+	defer span.End()
+
+	tx := s.tx(ctx)
+	if tx == nil {
+		return ErrNoTransaction
+	}
+
+	for _, query := range []string{
+		"DELETE FROM t_block_withdrawals WHERE f_block_root = $1",
+		"DELETE FROM t_blob_sidecars WHERE f_block_root = $1",
+		"DELETE FROM t_block_execution_payloads WHERE f_block_root = $1",
+	} {
+		if _, err := tx.Exec(ctx, query, root[:]); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // executionPayload fetches the execution payload of a block.
 func (s *Service) executionPayload(ctx context.Context,
 	tx pgx.Tx,
