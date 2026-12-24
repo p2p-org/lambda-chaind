@@ -22,9 +22,9 @@ import (
 	"github.com/wealdtech/chaind/services/chaindb"
 )
 
-// TestRefetchKeepsCanonical ensures that re-setting blocks and attestations without
+// TestScratchRefetchKeepsCanonical ensures that re-setting blocks and attestations without
 // canonical information, as a refetch does, keeps the existing canonical information.
-func TestRefetchKeepsCanonical(t *testing.T) {
+func TestScratchRefetchKeepsCanonical(t *testing.T) {
 	ctx := context.Background()
 	s, _ := scratchDB(t)
 

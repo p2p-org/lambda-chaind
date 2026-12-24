@@ -14,7 +14,9 @@
 package standard
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/attestantio/go-eth2-client/spec/phase0"
@@ -153,6 +155,57 @@ func TestPayloadOffTheChainRemoved(t *testing.T) {
 			for _, root := range []byte{genesis, first, child} {
 				require.NotNil(t, store.blocks[phase0.Root{root}].ExecutionPayload, root)
 			}
+		})
+	}
+}
+
+// TestMissingCanonicalPayloadLogged has a canonical block without the payload its canonical child builds on.
+func TestMissingCanonicalPayloadLogged(t *testing.T) {
+	const (
+		genesis byte = 0x01
+		parent  byte = 0x02
+		child   byte = 0x03
+	)
+	message := "Canonical block is missing its execution payload"
+	// TestMain switches logging off.
+	level := zerolog.GlobalLevel()
+	zerolog.SetGlobalLevel(zerolog.ErrorLevel)
+	t.Cleanup(func() { zerolog.SetGlobalLevel(level) })
+
+	tests := []struct {
+		name            string
+		parentBlockHash byte
+		payload         bool
+		bid             bool
+		logged          bool
+	}{
+		{name: "Missing", parentBlockHash: 0x12, bid: true, logged: true},
+		{name: "Stored", parentBlockHash: 0x12, bid: true, payload: true},
+		{name: "Empty", parentBlockHash: 0x11, bid: true},
+		{name: "Removed", parentBlockHash: 0x11, bid: true, payload: true},
+		{name: "BeforeGloas", parentBlockHash: 0x12},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			store := &blockStore{Service: mockchaindb.New(), blocks: make(map[phase0.Root]*chaindb.Block)}
+			store.add(0, genesis, 0x00, 0x11, 0x10, true)
+			store.add(1, parent, genesis, 0x12, 0x11, test.payload)
+			store.add(2, child, parent, 0x13, test.parentBlockHash, false)
+			if !test.bid {
+				store.blocks[phase0.Root{parent}].ExecutionPayloadBid = nil
+			}
+
+			logs := &bytes.Buffer{}
+			s := &Service{log: zerolog.New(logs), chainDB: store, blocksProvider: store, blocksSetter: store}
+			require.NoError(t, s.updateCanonicalBlocks(context.Background(), phase0.Root{child}))
+
+			if !test.logged {
+				require.NotContains(t, logs.String(), message)
+
+				return
+			}
+			require.Contains(t, logs.String(), fmt.Sprintf(`"level":"error","slot":1,"root":"%#x","message":"%s"`, phase0.Root{parent}, message))
 		})
 	}
 }

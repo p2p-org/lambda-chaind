@@ -23,7 +23,7 @@ import (
 	"github.com/wealdtech/chaind/services/chaindb"
 )
 
-func TestExecutionPayloadBid(t *testing.T) {
+func TestScratchExecutionPayloadBid(t *testing.T) {
 	ctx := context.Background()
 	s, _ := scratchDB(t)
 

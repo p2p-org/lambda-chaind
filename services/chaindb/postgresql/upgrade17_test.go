@@ -43,8 +43,8 @@ WHERE table_name = 't_block_execution_payload_bids'`)
 	return columns
 }
 
-// TestUpgradeFrom16 ensures that the upgrade gives the same bids table as a new database, and keeps the blocks.
-func TestUpgradeFrom16(t *testing.T) {
+// TestScratchUpgradeFrom16 ensures that the upgrade gives the same bids table as a new database, and keeps the blocks.
+func TestScratchUpgradeFrom16(t *testing.T) {
 	ctx := context.Background()
 	s, conn := scratchDB(t)
 	created := bidColumns(t, conn)

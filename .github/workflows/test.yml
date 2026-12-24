@@ -29,10 +29,10 @@ jobs:
       - uses: n8maninger/action-golang-test@6d21a416337f76ddce0513e25949a5c456f02d38 # v2.3.0
         with:
           args: "-race;-timeout=30m"
-      # The other tests of this package need a database with chain data.
+      # Tests named TestScratch* make their own database; the others of this package need one with chain data.
       - name: Test the database schema and setters
         env:
           CHAINDB_URL: postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable
         run: >-
           go test -count=1 -v ./services/chaindb/postgresql
-          -run '^(TestExecutionPayloadBid|TestRefetchKeepsCanonical|TestRemoveExecutionPayload|TestUpgradeFrom16)$'
+          -run '^TestScratch'
